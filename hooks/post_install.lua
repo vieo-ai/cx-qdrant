@@ -3,67 +3,36 @@
 --- @param ctx {rootPath: string, runtimeVersion: string, sdkInfo: table} Context
 function PLUGIN:PostInstall(ctx)
     local sdkInfo = ctx.sdkInfo[PLUGIN.name]
-    local path = sdkInfo.path
-    -- local version = sdkInfo.version
+    local target_dir = sdkInfo.path
+    local os_type = RUNTIME.osType:lower()
+    local is_win = (os_type == "windows")
 
-    -- Example 1: Single binary file (most common)
-    -- The file is downloaded directly, move it to bin/ and make executable
-    os.execute("mkdir -p " .. path .. "/bin")
-
-    local srcFile = path .. "/" .. PLUGIN.name
-    local destFile = path .. "/bin/" .. PLUGIN.name
-
-    -- Move and make executable
-    local result = os.execute("mv " .. srcFile .. " " .. destFile .. " && chmod +x " .. destFile)
-    if result ~= 0 then
-        error("Failed to install " .. PLUGIN.name .. " binary")
-    end
-
-    -- Verify installation works
-    local testResult = os.execute(destFile .. " --version > /dev/null 2>&1")
-    if testResult ~= 0 then
-        error(PLUGIN.name .. " installation appears to be broken")
-    end
-
-    -- Example 2: Archive already extracted by mise
-    -- If pre_install returns a .tar.gz or .zip, mise extracts it automatically
-    -- You might just need to move files around:
-    --[[
-    os.execute("mkdir -p " .. path .. "/bin")
-    os.execute("mv " .. path .. "/<TOOL>-*/bin/* " .. path .. "/bin/")
-    os.execute("chmod +x " .. path .. "/bin/*")
-    --]]
-
-    -- Example 3: Multiple binaries
-    --[[
-    os.execute("mkdir -p " .. path .. "/bin")
-    local binaries = {"tool1", "tool2", "tool3"}
-    for _, binary in ipairs(binaries) do
-        os.execute("mv " .. path .. "/" .. binary .. " " .. path .. "/bin/")
-        os.execute("chmod +x " .. path .. "/bin/" .. binary)
-    end
-    --]]
-
-    -- Example 4: No action needed
-    -- If the archive already has the correct structure (bin/ directory),
-    -- you might not need to do anything:
-    --[[
-    -- Archive already contains bin/<TOOL>, just verify it works
-    local testResult = os.execute(path .. "/bin/<TOOL> --version > /dev/null 2>&1")
-    if testResult ~= 0 then
-        error("<TOOL> installation appears to be broken")
-    end
-    --]]
-
-    -- Example 5: Platform-specific setup
-    --[[
-    -- RUNTIME object is provided by mise/vfox
-    if RUNTIME.osType ~= "Windows" then
-        -- Unix-like systems: make binaries executable
-        os.execute("chmod +x " .. path .. "/bin/*")
+    if is_win then
+        local cmd = string.format(
+            'powershell -NoProfile -Command "'
+                .. "$dest = '%s'; "
+                .. "$exe = Get-ChildItem -LiteralPath $dest -Filter 'qdrant.exe' -Recurse | Select-Object -First 1; "
+                .. 'if ($exe -and $exe.DirectoryName -ne $dest) { Move-Item -LiteralPath $exe.FullName -Destination (Join-Path $dest "qdrant.exe") -Force };'
+                .. '"',
+            target_dir
+        )
+        local code = os.execute(cmd)
+        if code ~= 0 and code ~= true then
+            error("[qdrant] Failed to finalize Windows binary in " .. target_dir)
+        end
     else
-        -- Windows-specific setup if needed
-        -- e.g., adding .exe extension or handling batch files
+        local cmd = string.format(
+            'set -e; cd "%s"; '
+                .. 'if [ ! -f "./qdrant" ]; then '
+                .. '  FOUND=$(find . -maxdepth 3 -type f -name "qdrant" | head -n 1); '
+                .. '  if [ -n "$FOUND" ]; then mv "$FOUND" ./qdrant; fi; '
+                .. 'fi; '
+                .. 'chmod +x ./qdrant',
+            target_dir
+        )
+        local code = os.execute(cmd)
+        if code ~= 0 and code ~= true then
+            error("[qdrant] Failed to finalize POSIX binary in " .. target_dir)
+        end
     end
-    --]]
 end
