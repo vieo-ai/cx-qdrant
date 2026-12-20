@@ -12,7 +12,7 @@ function PLUGIN:PreInstall(ctx)
     elseif os_type == "darwin" then
         filename = is_arm and "qdrant-aarch64-apple-darwin.tar.gz" or "qdrant-x86_64-apple-darwin.tar.gz"
     else
-        filename = is_arm and "qdrant-aarch64-unknown-linux-musl.tar.gz" or "qdrant-x86_64-unknown-linux-gnu.tar.gz"
+        filename = is_arm and "qdrant-aarch64-unknown-linux-musl.tar.gz" or "qdrant-x86_64-unknown-linux-musl.tar.gz"
     end
 
     return {
